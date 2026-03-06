@@ -1,0 +1,74 @@
+services:
+  frontend:
+    image: node:20-alpine
+    container_name: frontend
+    working_dir: /app
+    command: sh -c "npm install && npm run dev"
+    volumes:
+      - ./frontend:/app
+      - /app/node_modules
+    ports:
+      - "5173:5173"
+    depends_on:
+      - api-gateway
+
+  api-gateway:
+    build: ./api-gateway
+    container_name: api-gateway
+    volumes:
+      - ./api-gateway/public:/app/public
+    ports:
+      - "3000:3000"
+    environment:
+      - PORT=3000
+      - UPSTREAM_TIMEOUT_MS=4000
+      - REDIS_URL=redis://redis:6379
+      - USERS_SERVICE_URL=http://users-service:3001
+      - PRODUCTS_SERVICE_URL=http://products-service:3002
+      - ORDERS_SERVICE_URL=http://orders-service:3003
+    depends_on:
+      - users-service
+      - products-service
+      - orders-service
+      - redis
+
+  redis:
+    image: redis:7-alpine
+    container_name: redis
+    ports:
+      - "6379:6379"
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redis-data:/data
+
+  users-service:
+    build: ./services/users-service
+    container_name: users-service
+    environment:
+      - PORT=3001
+    ports:
+      - "3001:3001"
+
+  products-service:
+    build: ./services/products-service
+    container_name: products-service
+    environment:
+      - PORT=3002
+    ports:
+      - "3002:3002"
+
+  orders-service:
+    build: ./services/orders-service
+    container_name: orders-service
+    environment:
+      - PORT=3003
+      - USERS_SERVICE_URL=http://users-service:3001
+      - PRODUCTS_SERVICE_URL=http://products-service:3002
+    ports:
+      - "3003:3003"
+    depends_on:
+      - users-service
+      - products-service
+
+volumes:
+  redis-data:
